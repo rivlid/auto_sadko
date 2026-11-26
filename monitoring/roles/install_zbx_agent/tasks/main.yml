@@ -97,6 +97,62 @@
     state: started
     enabled: true
 
+- name: Настройка мониторинга гипервизора
+  when: zbx_host_metadata == zbx_hypervisor_metadata
+  block:
+    - name: Установить smartmontools
+      ansible.builtin.apt:
+        name: smartmontools
+        state: present
+
+    - name: Создать каталог для скриптов
+      ansible.builtin.file:
+        path: /etc/zabbix/scripts
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Разложить скрипт мониторинга zfs.py
+      ansible.builtin.copy:
+        src: zfs.py
+        dest: /etc/zabbix/scripts/zfs.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Разложить конфиг UserParameter для ZFS
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix_agent2.d/zfs.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          UserParameter=zfs,/etc/zabbix/scripts/zfs.py
+      notify: restart zabbix-agent2
+
+    - name: Разложить конфиг плагина Smartctl
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix_agent2.d/smartctl.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Plugins.Smartctl.Enable=true
+          Plugins.Smartctl.System.Call=sudo /usr/sbin/smartctl
+          Plugins.Smartctl.System.Timeout=300
+      notify: restart zabbix-agent2
+
+    - name: Разрешить zabbix запускать smartctl через sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/zabbix_smartctl
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          zabbix ALL=(ALL) NOPASSWD: /usr/sbin/smartctl
+        validate: /usr/sbin/visudo -cf %s
+
 - name: Применить изменения конфига до проверки
   ansible.builtin.meta: flush_handlers
 
